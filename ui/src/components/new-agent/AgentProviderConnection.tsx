@@ -96,7 +96,7 @@ export function AgentProviderConnection({
     onComplete: (result: { connectionId: string; grantId: string; method: "subscription" | "api_key" }) => void;
   };
 }) {
-  const needsHealth = localEnvironment || adapterType === "antigravity_runtime";
+  const needsHealth = localEnvironment || adapterType === "antigravity_runtime" || adapterType === "codex_local";
   const health = useQuery({ queryKey: queryKeys.health, queryFn: healthApi.get, enabled: needsHealth });
   // Read health through the shared view: a transient failure keeps the saved
   // local-login path usable, and a no-data failure shows readable copy.
@@ -104,9 +104,9 @@ export function AgentProviderConnection({
   const healthView = useQueryView(health);
   const localAiLoginSupported = Boolean(health.data?.localAiLoginSupported ?? health.data?.deploymentMode === "local_trusted");
   const hostedGoogleAiLoginSupported = Boolean(health.data?.hostedGoogleAiLoginSupported);
-  const canUseLocalLogin = adapterType === "antigravity_runtime"
-    ? (hostedGoogleAiLoginSupported || (localEnvironment && localAiLoginSupported))
-    : (localEnvironment && localAiLoginSupported);
+  const canUseLocalLogin = (localEnvironment && localAiLoginSupported) ||
+    (adapterType === "antigravity_runtime" && hostedGoogleAiLoginSupported) ||
+    (adapterType === "codex_local" && Boolean(health.data?.hostedOpenAiLoginSupported));
   // Keep the loopback redirect paste option available whenever relay sign-in is
   // supported, including private/trusted-host servers where `localAiLoginSupported`
   // is true but the user's browser may be on another machine.

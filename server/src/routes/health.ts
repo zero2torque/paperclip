@@ -1,4 +1,4 @@
-import { supportsHostedGoogleAiLogin, supportsLocalAiLogin } from "../services/local-ai-login-policy.js";
+import { supportsHostedGoogleAiLogin, supportsHostedOpenAiLogin, supportsLocalAiLogin } from "../services/local-ai-login-policy.js";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import type { Db } from "@paperclipai/db";
@@ -415,6 +415,7 @@ export function healthRoutes(
         deploymentExposure: opts.deploymentExposure,
         localAiLoginSupported: supportsLocalAiLogin(opts),
         hostedGoogleAiLoginSupported: supportsHostedGoogleAiLogin(opts),
+        hostedOpenAiLoginSupported: supportsHostedOpenAiLogin(),
         commit,
         bootstrapStatus,
         bootstrapInviteActive,
@@ -440,6 +441,7 @@ export function healthRoutes(
       deploymentExposure: opts.deploymentExposure,
       localAiLoginSupported: supportsLocalAiLogin(opts),
       hostedGoogleAiLoginSupported: supportsHostedGoogleAiLogin(opts),
+      hostedOpenAiLoginSupported: supportsHostedOpenAiLogin(),
       authReady: opts.authReady,
       bootstrapStatus,
       bootstrapInviteActive,

@@ -2,7 +2,7 @@ import { connectionManagementGuard, connectionRequestActor, connectionRequestCon
 import { connectionManagementService } from "../services/connection-management.js";
 import { validateAiApiKey } from "../services/ai-api-key-test.js";
 export { validateAiApiKey } from "../services/ai-api-key-test.js";
-import { supportsHostedGoogleAiLogin, supportsLocalAiLogin } from "../services/local-ai-login-policy.js";
+import { supportsHostedGoogleAiLogin, supportsHostedOpenAiLogin, supportsLocalAiLogin } from "../services/local-ai-login-policy.js";
 import { localAiLoginService } from "../services/local-ai-login.js";
 import { z } from "zod";
 import { Router, type Request } from "express";
@@ -153,7 +153,9 @@ export function aiConnectionRoutes(db: Db, options: Parameters<typeof supportsLo
   const localLoginAvailable = () => supportsLocalAiLogin(options);
   const hostedGoogleLoginAvailable = () => supportsHostedGoogleAiLogin(options);
   function assertLocalLoginAvailable(provider?: AiConnectionLoginIntent["provider"]) {
-    if (provider === "google" ? (hostedGoogleLoginAvailable() || localLoginAvailable()) : localLoginAvailable()) return;
+    if (localLoginAvailable()
+      || (provider === "google" && hostedGoogleLoginAvailable())
+      || (provider === "openai" && supportsHostedOpenAiLogin())) return;
     throw unprocessable("Server-host subscription sign-in is unavailable on this hosted instance. Choose a supported sign-in environment or use an API key.");
   }
   const router = Router();

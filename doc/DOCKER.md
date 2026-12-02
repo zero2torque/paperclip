@@ -200,6 +200,11 @@ commits. Railway builds the pushed commit and admits it when `/api/ready` passes
 Confirm the new commit at `/api/health`. The Railway service owns the domain,
 PostgreSQL connection, and volume configuration across deploys.
 
+To allow OpenAI subscription sign-in in an authenticated public instance, set
+`PAPERCLIP_HOSTED_OPENAI_LOGIN=true` on the Paperclip service. The host uses the
+bundled Codex CLI and a per-attempt credential directory for device sign-in.
+This option is disabled by default.
+
 ## Docker Compose
 
 ### Persistent signing secrets

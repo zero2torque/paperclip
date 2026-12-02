@@ -1282,9 +1282,9 @@ function OnboardingWizardInner({
   const localAiLoginSupported = Boolean(localLoginHealth.data?.localAiLoginSupported ?? localLoginHealth.data?.deploymentMode === "local_trusted");
   const hostedGoogleAiLoginSupported = Boolean(localLoginHealth.data?.hostedGoogleAiLoginSupported);
   const canUseLocalLogin = Boolean(managedSubscriptionProvider) && (
-    managedSubscriptionProvider === "google"
-      ? (hostedGoogleAiLoginSupported || (resolvedLoginEnvironment?.driver === "local" && localAiLoginSupported))
-      : (resolvedLoginEnvironment?.driver === "local" && localAiLoginSupported)
+    (resolvedLoginEnvironment?.driver === "local" && localAiLoginSupported) ||
+    (managedSubscriptionProvider === "google" && hostedGoogleAiLoginSupported) ||
+    (managedSubscriptionProvider === "openai" && Boolean(localLoginHealth.data?.hostedOpenAiLoginSupported))
   );
   const googleHostedRedirect: boolean | "optional" = managedSubscriptionProvider === "google" && hostedGoogleAiLoginSupported
     ? (localAiLoginSupported ? "optional" : true)

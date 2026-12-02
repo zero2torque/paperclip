@@ -125,6 +125,19 @@ describe("Connect account dialog", () => {
     }
   });
 
+  it("uses hosted Codex device sign-in when general local sign-in is disabled", async () => {
+    mocks.healthGet.mockResolvedValue({ localAiLoginSupported: false, hostedOpenAiLoginSupported: true });
+    mocks.checkLocalLogin.mockResolvedValue({
+      status: "sign_in_required", authorizationUrl: "https://example.test/login", code: "TEST-CODE",
+    });
+    renderConnection("codex_local", false, true);
+
+    await vi.waitFor(() => expect(mocks.startLocalLogin).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(
+      Array.from(host.querySelectorAll("button")).find(button => button.textContent === "Sign in")?.disabled,
+    ).toBe(false));
+  });
+
   it("saves a ready account and completes once", async () => {
     mocks.healthGet.mockResolvedValue({ localAiLoginSupported: true });
     mocks.checkLocalLogin.mockResolvedValue({ status: "ready" });
