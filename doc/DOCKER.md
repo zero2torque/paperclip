@@ -187,6 +187,19 @@ Data persistence:
 
 All persisted under your bind mount (`./data/docker-paperclip` in the example above).
 
+## Railway deployment from the fork
+
+The production Railway service tracks the fork's `codex/railway-deploy` branch.
+The branch's Dockerfile uses `COPY` for the build inputs that the upstream
+Dockerfile bind-mounts. Railway builds the final self-hosted stage and uses
+`RAILWAY_GIT_COMMIT_SHA` to stamp the image with its source commit.
+
+Rebase the deployment branch on upstream `master`, resolve any conflicts in
+the Dockerfile, and push with `--force-with-lease` if the rebase rewrote published
+commits. Railway builds the pushed commit and admits it when `/api/ready` passes.
+Confirm the new commit at `/api/health`. The Railway service owns the domain,
+PostgreSQL connection, and volume configuration across deploys.
+
 ## Docker Compose
 
 ### Persistent signing secrets

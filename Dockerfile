@@ -203,7 +203,8 @@ COPY --from=runner-artifacts-identity /runner-image-identity.json /runner-image-
 # stamps a whole `docker build`. Without either, the tree has the daemon and
 # the Runner build but no provider pack.
 ARG PAPERCLIP_RUNNER_SOURCE_REVISION=""
-ARG PAPERCLIP_BUILD_COMMIT=""
+ARG RAILWAY_GIT_COMMIT_SHA=""
+ARG PAPERCLIP_BUILD_COMMIT=${RAILWAY_GIT_COMMIT_SHA}
 # Set to 1 only by .github/workflows/runner-image.yml, which builds the
 # publication form of the image. Only then does the pack record
 # `runnerInputsDigest`, the identity of this image. Another image build that
@@ -319,13 +320,14 @@ COPY --exclude=docker/remote-runtimes . .
 COPY --from=runner-artifacts /runner-package/dist /app/packages/paperclip-runner/dist
 COPY --from=runner-artifacts /runner-package/node_modules/.cache/paperclip-runner-build-inputs.json /app/packages/paperclip-runner/node_modules/.cache/paperclip-runner-build-inputs.json
 ARG PAPERCLIP_RUNNER_EXPECT_INPUTS_DIGEST=""
-RUN --mount=type=bind,from=runner-artifacts,source=/runner-image.json,target=/tmp/runner-image.json \
-  node scripts/check-runner-image-expectation.mjs /tmp/runner-image.json
+COPY --from=runner-artifacts /runner-image.json /tmp/runner-image.json
+RUN node scripts/check-runner-image-expectation.mjs /tmp/runner-image.json
 ENV PAPERCLIP_RUNNER_VENDOR_REQUIRE_CURRENT=1
 RUN node server/scripts/prepare-runner-vendor.mjs
 # Both the browser bundle and server stamp need the source commit. Declare it
 # after the stable dependency layers, before either application build.
-ARG PAPERCLIP_BUILD_COMMIT=""
+ARG RAILWAY_GIT_COMMIT_SHA=""
+ARG PAPERCLIP_BUILD_COMMIT=${RAILWAY_GIT_COMMIT_SHA}
 RUN pnpm --filter @paperclipai/ui build
 RUN pnpm --filter @paperclipai/plugin-sdk build
 # The server build runs scripts/write-build-stamp.mjs, which stamps the built
@@ -356,8 +358,8 @@ FROM base AS runner-provider-pack
 # carries the source revision). Move the large files to their own tree so
 # production can copy them as a layer that stays identical between commits.
 # Normalized mtimes keep that layer's bytes identical when this stage reruns.
-RUN --mount=type=bind,from=runner-artifacts,target=/runner-artifacts \
-  mkdir -p /provider-pack /provider-pack-large /provider-pack-transport \
+COPY --from=runner-artifacts / /runner-artifacts/
+RUN mkdir -p /provider-pack /provider-pack-large /provider-pack-transport \
   && if [ -f /runner-artifacts/provider-pack/provider-pack.json ]; then \
     cp -a /runner-artifacts/provider-pack/. /provider-pack/ \
       && cp -a /runner-artifacts/provider-pack.archives /runner-artifacts/provider-pack.archive.json /provider-pack-transport/; \
@@ -408,10 +410,11 @@ COPY --chown=node:node --exclude=node_modules --from=build /app /app
 COPY --link --chown=0:0 --from=runner-provider-pack /provider-pack-large/ /opt/paperclip-runner/provider-pack/
 COPY --chown=0:0 --from=runner-provider-pack /provider-pack /opt/paperclip-runner/provider-pack
 COPY --from=runner-provider-pack /provider-pack-transport/ /opt/paperclip-runner/
-ARG PAPERCLIP_BUILD_COMMIT=""
+ARG RAILWAY_GIT_COMMIT_SHA=""
+ARG PAPERCLIP_BUILD_COMMIT=${RAILWAY_GIT_COMMIT_SHA}
 ARG PAPERCLIP_MACOS_RUNTIME_INPUTS_DIGEST=""
-RUN --mount=type=bind,source=docker/remote-runtimes,target=/tmp/paperclip-remote-runtimes \
-  mkdir -p /opt/paperclip-runner/remote-runtimes \
+COPY docker/remote-runtimes/ /tmp/paperclip-remote-runtimes/
+RUN mkdir -p /opt/paperclip-runner/remote-runtimes \
   && node scripts/macos-runner-runtime.mjs install /tmp/paperclip-remote-runtimes /opt/paperclip-runner/remote-runtimes "${PAPERCLIP_BUILD_COMMIT}" "${PAPERCLIP_MACOS_RUNTIME_INPUTS_DIGEST}" \
   && chmod -R a+rX /opt/paperclip-runner/remote-runtimes \
   && find /opt/paperclip-runner/remote-runtimes -exec touch -h -d @0 {} +
@@ -555,3 +558,6 @@ COPY --chown=node:node --from=cloud-plugins /app/packages/plugins/sandbox-provid
 # both a CommonJS `require.resolve` and an ECMAScript `import` — an entry
 # on `NODE_PATH` would satisfy only the first and silently fail the second.
 COPY --chown=node:node --from=cloud-server-deps /app/.cloud-server-deps/node_modules /app/server/node_modules
+
+# Railway builds the final stage. Ship the self-hosted image.
+FROM production AS railway
