@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paperclip-config
+data:
+  # private exposure enables the private hostname guard; requests whose Host
+  # header is not loopback, the bind host, or this allowlist get 403.
+  PAPERCLIP_ALLOWED_HOSTNAMES: "paperclip.leverup.xyz"
