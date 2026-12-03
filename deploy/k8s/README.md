@@ -145,7 +145,7 @@ kubectl -n paperclip exec deploy/paperclip -- pnpm paperclipai auth bootstrap-ce
   kubectl -n paperclip port-forward svc/paperclip 3200:80   # 浏览器开 http://localhost:3200
   ```
 
-- **访问模式**:test 用 `local_trusted`(免登录,所有请求视为 instance admin),因此**只允许经 port-forward 的 loopback 访问,overlay 里没有 Ingress**。要给它加域名/Ingress 前,必须先把 `PAPERCLIP_DEPLOYMENT_MODE` 改为 `authenticated`,并把域名加进 `PAPERCLIP_ALLOWED_HOSTNAMES`,同时记得同步探针的 Host 头。
+- **访问模式**:test 用 `authenticated/private`。首次打开 `http://localhost:3200` 注册账号,并在 setup 页选择 **Claim this instance** 成为 instance admin;浏览器入口不可用时用 `kubectl -n paperclip-test exec deploy/paperclip -- pnpm paperclipai auth bootstrap-ceo`。不用 `local_trusted` 是因为 loopback 进程边界会把 kubelet 转发的连接判为 agent run,拒绝隐式 board 权限。仍**只允许经 port-forward 访问,overlay 没有 Ingress**;要加域名/Ingress 前需设置 `PAPERCLIP_PUBLIC_URL`,并把域名加进 `PAPERCLIP_ALLOWED_HOSTNAMES`(探针用的是 exec curl 连 loopback,不受 Host 头影响)。
 - **升级**:改 `overlays/test/kustomization.yaml` 的镜像 tag → 重新 `kubectl apply -k`。
 - **清理**:`kubectl delete namespace paperclip-test` 加 `gcloud sql databases delete paperclip_test --instance=agentlaunchpad-2`。
 
