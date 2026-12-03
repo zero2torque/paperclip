@@ -1,0 +1,6 @@
+apiVersion: v2
+name: paperclip
+description: Paperclip control plane for AI-agent companies
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

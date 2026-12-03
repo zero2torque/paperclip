@@ -1,0 +1,34 @@
+# Build a test image for the paperclip-test overlay with Cloud Build.
+#
+#   gcloud builds submit --project=lumit-399702 \
+#     --config=deploy/cloudbuild.image.yaml \
+#     --ignore-file=.gcloudignore \
+#     --substitutions=_IMAGE_TAG=<tag>,_COMMIT=$(git rev-parse HEAD) .
+#
+# Use this when the local network cannot reach Docker Hub directly. The same
+# arguments match .github/workflows/docker.yml (target production, amd64).
+substitutions:
+  _IMAGE_TAG: ''
+  _COMMIT: ''
+
+steps:
+  - name: 'gcr.io/cloud-builders/docker'
+    env:
+      - 'DOCKER_BUILDKIT=1'
+    args:
+      - build
+      - '--platform'
+      - 'linux/amd64'
+      - '--target'
+      - 'production'
+      - '--build-arg'
+      - 'PAPERCLIP_BUILD_COMMIT=${_COMMIT}'
+      - '-t'
+      - 'us.gcr.io/lumit-399702/paperclip:${_IMAGE_TAG}'
+      - '.'
+images:
+  - 'us.gcr.io/lumit-399702/paperclip:${_IMAGE_TAG}'
+options:
+  machineType: 'E2_HIGHCPU_8'
+  diskSizeGb: 200
+timeout: '7200s'

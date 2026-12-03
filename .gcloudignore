@@ -1,0 +1,9 @@
+.git/
+.qoder/
+.tmp-gateway-e2e/
+**/node_modules/
+**/dist/
+**/dist-storybook/
+**/.vite/
+**/coverage/
+**/*.tsbuildinfo

@@ -1,0 +1,31 @@
+# testnet: namespace paperclip-test, database paperclip_test. Disposable
+# instance for branch builds before they reach prod.
+image:
+  repository: us.gcr.io/lumit-399702/paperclip
+  # Branch build tag. Build with deploy/cloudbuild.image.yaml, then bump it.
+  tag: execution-bridge-c42910e30
+
+config:
+  instanceId: test
+  # Keep the loopback entries so port-forward access keeps working.
+  allowedHostnames:
+    - paperclip-testnet.leverup.xyz
+    - localhost
+    - 127.0.0.1
+  publicUrl: https://paperclip-testnet.leverup.xyz
+
+persistence:
+  size: 20Gi
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 1Gi
+    ephemeral-storage: 1Gi
+  limits:
+    cpu: "4"
+    memory: 6Gi
+    ephemeral-storage: 10Gi
+
+ingress:
+  host: paperclip-testnet.leverup.xyz

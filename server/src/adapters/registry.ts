@@ -137,6 +137,12 @@ import {
 } from "@paperclipai/adapter-pi-local/server";
 import { agentConfigurationDoc as piAgentConfigurationDoc } from "@paperclipai/adapter-pi-local";
 import { BUILTIN_ADAPTER_TYPES } from "./builtin-adapter-types.js";
+import {
+  agentConfigurationDoc as executionBridgeAgentConfigurationDoc,
+  execute as executionBridgeExecute,
+  getConfigSchema as getExecutionBridgeConfigSchema,
+  testEnvironment as executionBridgeTestEnvironment,
+} from "./execution-bridge/index.js";
 import { buildExternalAdapters } from "./plugin-loader.js";
 import { isCloudManagedInstance } from "../services/cloud-instance.js";
 import { assertExternalAdapterCodeAllowed } from "../services/adapter-code-policy.js";
@@ -1034,6 +1040,19 @@ Pull-only headless identity. Headless agents pull tasks and subscribe to board e
 `,
 };
 
+const executionBridgeAdapter: ServerAdapterModule = {
+  type: "execution_bridge",
+  runtimeToolDelivery: "environment",
+  execute: executionBridgeExecute,
+  testEnvironment: executionBridgeTestEnvironment,
+  models: [],
+  supportsLocalAgentJwt: true,
+  supportsInstructionsBundle: false,
+  requiresMaterializedRuntimeSkills: false,
+  agentConfigurationDoc: executionBridgeAgentConfigurationDoc,
+  getConfigSchema: getExecutionBridgeConfigSchema,
+};
+
 const adaptersByType = new Map<string, ServerAdapterModule>();
 
 // For builtin types that are overridden by an external adapter, we keep the
@@ -1064,6 +1083,7 @@ function registerBuiltInAdapters() {
     processAdapter,
     httpAdapter,
     headlessAdapter,
+    executionBridgeAdapter,
   ]) {
     adaptersByType.set(adapter.type, adapter);
   }

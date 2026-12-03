@@ -1,0 +1,104 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "paperclip.fullname" . }}
+  labels:
+    {{- include "paperclip.labels" . | nindent 4 }}
+spec:
+  # The server runs the heartbeat scheduler, recovery, and the controller
+  # instance lease in-process; it is a single-writer application. Do not raise
+  # this value or add an HPA. Recreate because the RWO home volume cannot be
+  # mounted by two pods during a rollout.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "paperclip.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "paperclip.selectorLabels" . | nindent 8 }}
+      annotations:
+        # Restart the pod when the rendered ConfigMap changes.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "paperclip.fullname" . }}
+      automountServiceAccountToken: false
+      # The image entrypoint supports running unprivileged (restricted
+      # PodSecurity); fsGroup keeps the mounted home volume writable.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      # The server drains HTTP for up to 30s, then heartbeat runs and execution
+      # finalizers. Long agent runs may still be drained and retried; see
+      # doc/hot-restart-deploys.md.
+      terminationGracePeriodSeconds: 180
+      containers:
+        - name: server
+          image: {{ include "paperclip.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3100
+          envFrom:
+            - configMapRef:
+                name: {{ include "paperclip.fullname" . }}-config
+            - secretRef:
+                name: {{ .Values.existingSecret }}
+          volumeMounts:
+            - name: home
+              mountPath: /paperclip
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          # /api/health stays 503 until startup recovery is ready and pings the
+          # database, so it is the readiness signal. Liveness checks only that
+          # the process still accepts connections: a database outage must not
+          # restart the pod. Private exposure enables the hostname guard, which
+          # always allows loopback, so the probe Host header works in every
+          # environment without being in the allowlist.
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: 127.0.0.1
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.startup.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+              httpHeaders:
+                - name: Host
+                  value: 127.0.0.1
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
+          lifecycle:
+            preStop:
+              exec:
+                command: ["/bin/sh", "-c", "sleep 5"]
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: {{ include "paperclip.fullname" . }}-home
