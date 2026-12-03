@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: paperclip-config
+data:
+  # local_trusted requires server.bind=loopback and makes every request an
+  # implicit instance admin. It is safe only while the instance is reached
+  # through port-forward (loopback) and has no Ingress; switch to
+  # authenticated before exposing it.
+  HOST: "127.0.0.1"
+  PAPERCLIP_INSTANCE_ID: "test"
+  PAPERCLIP_DEPLOYMENT_MODE: "local_trusted"
+  PAPERCLIP_DEPLOYMENT_EXPOSURE: "private"
+  PAPERCLIP_ALLOWED_HOSTNAMES: "localhost,127.0.0.1"

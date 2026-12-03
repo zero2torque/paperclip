@@ -1,0 +1,35 @@
+# The server binds loopback (local_trusted), so httpGet/tcpSocket probes aimed
+# at the pod IP cannot reach it. Exec probes curl 127.0.0.1 inside the pod.
+- op: replace
+  path: /spec/template/spec/containers/0/startupProbe
+  value:
+    exec:
+      command:
+        - /bin/sh
+        - -c
+        - "curl -fsS http://127.0.0.1:3100/api/health >/dev/null"
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 120
+- op: replace
+  path: /spec/template/spec/containers/0/readinessProbe
+  value:
+    exec:
+      command:
+        - /bin/sh
+        - -c
+        - "curl -fsS http://127.0.0.1:3100/api/health >/dev/null"
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+- op: replace
+  path: /spec/template/spec/containers/0/livenessProbe
+  value:
+    exec:
+      command:
+        - /bin/sh
+        - -c
+        - "curl -fsS http://127.0.0.1:3100/api/health >/dev/null"
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 4

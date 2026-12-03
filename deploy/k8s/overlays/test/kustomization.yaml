@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Disposable instance for trying branch builds before they reach prod.
+# Same cluster as prod but its own namespace, database, and home volume, so
+# testing a new feature never touches production data.
+namespace: paperclip-test
+
+resources:
+  - namespace.yaml
+  - ../../base
+
+patches:
+  - path: configmap-patch.yaml
+  - path: deployment-patch.yaml
+  - path: pvc-patch.yaml
+  - path: probes-patch.yaml
+    target:
+      kind: Deployment
+      name: paperclip
+
+# Test builds use a tag instead of the prod digest so a branch image is easy
+# to spot in the pod spec.
+images:
+  - name: ghcr.io/paperclipai/paperclip
+    newName: us.gcr.io/lumit-399702/paperclip
+    newTag: execution-bridge-c42910e30

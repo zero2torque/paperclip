@@ -7,7 +7,9 @@
 ```
 deploy/k8s/
 ├── base/                 # Deployment / Service / PVC / ConfigMap / ServiceAccount
-└── overlays/prod/        # namespace、Ingress、环境特化
+└── overlays/
+    ├── prod/             # namespace、Ingress、环境特化
+    └── test/             # 临时测试实例(独立 namespace/数据库/PVC),见「测试实例」
 ```
 
 ## 拓扑与约束
@@ -94,7 +96,60 @@ kubectl -n paperclip exec deploy/paperclip -- pnpm paperclipai auth bootstrap-ce
 - 在途 run:`hot-restart-deploys.md` 的 marker 机制面向 systemd PID,不适用于 Pod 替换;普通发布下运行中的 run 会被 drain 并重试,接受这一点再发布。
 - 回滚:把 digest 换回上一版重新 apply;PVC 保留,不回滚数据。
 
-## 6. 常见问题
+## 6. 测试实例(paperclip-test)
+
+`overlays/test/` 在同一集群里起一个独立实例,用来验证还没进 prod 的分支功能(例如 execution bridge)。它与 prod 完全隔离:独立 namespace(`paperclip-test`)、独立数据库(`paperclip_test`)、独立 20Gi PVC、独立签名密钥。服务名/资源名与 base 相同,靠 namespace 区分。
+
+- **镜像**:`overlays/test/kustomization.yaml` 用 tag 固定分支镜像(`us.gcr.io/lumit-399702/paperclip:<tag>`),不动 base 里的 prod digest。构建走 Cloud Build(本地网络访问 Docker Hub 受限时也能用,参数与 CI 的 `docker.yml` 一致):
+
+  ```sh
+  gcloud builds submit --project=lumit-399702 \
+    --config=deploy/k8s/cloudbuild.image.yaml \
+    --ignore-file=.gcloudignore \
+    --substitutions=_IMAGE_TAG=<tag>,_COMMIT="$(git rev-parse HEAD)" .
+  ```
+
+  本地能直连 Docker Hub 时也可以直接 buildx:
+
+  ```sh
+  docker buildx build --platform linux/amd64 --target production \
+    --build-arg PAPERCLIP_BUILD_COMMIT="$(git rev-parse HEAD)" \
+    -t us.gcr.io/lumit-399702/paperclip:<tag> --push .
+  ```
+
+- **数据库**:与 prod 同一 Cloud SQL 实例,不同库(单副本 lease + 启动迁移要求测试实例不能共用 prod 库):
+
+  ```sh
+  gcloud sql databases create paperclip_test --instance=agentlaunchpad-2
+  ```
+
+- **Secret**:从 prod 的 `DATABASE_URL` 派生,签名密钥全部重新生成(测试实例不要复用 prod 密钥)。格式见 `overlays/test/secret.example.yaml`:
+
+  ```sh
+  DB_URL="$(kubectl -n paperclip get secret paperclip-secrets -o jsonpath='{.data.DATABASE_URL}' | base64 -d)"
+  kubectl create namespace paperclip-test --dry-run=client -o yaml | kubectl apply -f -
+  kubectl -n paperclip-test create secret generic paperclip-secrets \
+    --from-literal=DATABASE_URL="${DB_URL%/*}/paperclip_test" \
+    --from-literal=BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
+    --from-literal=PAPERCLIP_TOOL_ACTION_SIGNING_SECRET="$(openssl rand -hex 32)" \
+    --from-literal=PAPERCLIP_SECRETS_MASTER_KEY="$(openssl rand -hex 32)" \
+    --from-literal=PAPERCLIP_AGENT_JWT_SECRET="$(openssl rand -hex 32)" \
+    --dry-run=client -o yaml | kubectl apply -f -
+  ```
+
+- **应用与访问**:
+
+  ```sh
+  kubectl apply -k deploy/k8s/overlays/test
+  kubectl -n paperclip-test rollout status deployment/paperclip --timeout=10m
+  kubectl -n paperclip port-forward svc/paperclip 3200:80   # 浏览器开 http://localhost:3200
+  ```
+
+- **访问模式**:test 用 `local_trusted`(免登录,所有请求视为 instance admin),因此**只允许经 port-forward 的 loopback 访问,overlay 里没有 Ingress**。要给它加域名/Ingress 前,必须先把 `PAPERCLIP_DEPLOYMENT_MODE` 改为 `authenticated`,并把域名加进 `PAPERCLIP_ALLOWED_HOSTNAMES`,同时记得同步探针的 Host 头。
+- **升级**:改 `overlays/test/kustomization.yaml` 的镜像 tag → 重新 `kubectl apply -k`。
+- **清理**:`kubectl delete namespace paperclip-test` 加 `gcloud sql databases delete paperclip_test --instance=agentlaunchpad-2`。
+
+## 7. 常见问题
 
 | 现象 | 排查 |
 | --- | --- |
