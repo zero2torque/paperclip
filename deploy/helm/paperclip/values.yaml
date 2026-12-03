@@ -1,0 +1,63 @@
+# Shared defaults. Environment differences live in values-prod.yaml and
+# values-test.yaml; keep this file free of environment-specific values.
+
+image:
+  # Overridden per environment: prod uses a pinned digest, test a branch tag.
+  repository: ghcr.io/paperclipai/paperclip
+  pullPolicy: IfNotPresent
+  digest: ""
+  tag: ""
+
+config:
+  instanceId: default
+  # Private exposure rejects requests whose Host is not loopback, the bind
+  # host, or this allowlist. Always include the ingress host first: the server
+  # derives agent-facing URLs from it when PAPERCLIP_PUBLIC_URL is unset.
+  allowedHostnames: []
+  # Pins the auth base URL and the agent-facing PAPERCLIP_API_URL. Without it
+  # the derived URL includes the listen port, which the ingress does not expose.
+  publicUrl: ""
+
+# Name of the out-of-band Secret with DATABASE_URL and signing keys. Never put
+# secret values in this chart; see the README create-secret commands.
+existingSecret: paperclip-secrets
+
+persistence:
+  storageClassName: standard-rwo
+  size: 50Gi
+
+resources:
+  requests:
+    cpu: "1"
+    memory: 2Gi
+    ephemeral-storage: 1Gi
+  limits:
+    cpu: "4"
+    memory: 8Gi
+    ephemeral-storage: 10Gi
+
+probes:
+  startup:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 120
+  readiness:
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 6
+  liveness:
+    periodSeconds: 15
+    timeoutSeconds: 3
+    failureThreshold: 4
+
+ingress:
+  enabled: true
+  className: nginx
+  host: ""
+  annotations:
+    # The board uses SSE/WebSocket for live updates. Disable proxy buffering
+    # and keep long-lived connections open.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    nginx.ingress.kubernetes.io/proxy-body-size: "100m"

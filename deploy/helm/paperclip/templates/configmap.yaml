@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "paperclip.fullname" . }}-config
+  labels:
+    {{- include "paperclip.labels" . | nindent 4 }}
+data:
+  HOST: "0.0.0.0"
+  PORT: "3100"
+  SERVE_UI: "true"
+  PAPERCLIP_HOME: "/paperclip"
+  PAPERCLIP_INSTANCE_ID: {{ .Values.config.instanceId | quote }}
+  PAPERCLIP_DEPLOYMENT_MODE: "authenticated"
+  PAPERCLIP_DEPLOYMENT_EXPOSURE: "private"
+  PAPERCLIP_ALLOWED_HOSTNAMES: {{ join "," .Values.config.allowedHostnames | quote }}
+  {{- with .Values.config.publicUrl }}
+  PAPERCLIP_PUBLIC_URL: {{ . | quote }}
+  {{- end }}

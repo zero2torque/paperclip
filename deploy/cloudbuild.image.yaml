@@ -1,7 +1,7 @@
 # Build a test image for the paperclip-test overlay with Cloud Build.
 #
 #   gcloud builds submit --project=lumit-399702 \
-#     --config=deploy/k8s/cloudbuild.image.yaml \
+#     --config=deploy/cloudbuild.image.yaml \
 #     --ignore-file=.gcloudignore \
 #     --substitutions=_IMAGE_TAG=<tag>,_COMMIT=$(git rev-parse HEAD) .
 #

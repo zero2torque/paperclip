@@ -1,0 +1,16 @@
+# mainnet: namespace paperclip, database paperclip.
+image:
+  repository: us.gcr.io/lumit-399702/paperclip
+  # Digest currently running in prod (Cloud Build tag gateway-bridge-7d4975cb7,
+  # commit 7d4975cb7). Upgrade by replacing the digest; CI builds from master are
+  # published to ghcr.io/paperclipai/paperclip.
+  digest: sha256:5887ec3bd39021f29a8d6df21fca7b36fa6f53b16642a5381224d267f6bb6511
+
+config:
+  instanceId: default
+  allowedHostnames:
+    - paperclip.leverup.xyz
+  publicUrl: https://paperclip.leverup.xyz
+
+ingress:
+  host: paperclip.leverup.xyz

@@ -1,9 +1,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: paperclip
+  name: {{ include "paperclip.fullname" . }}
   labels:
-    app.kubernetes.io/name: paperclip
+    {{- include "paperclip.labels" . | nindent 4 }}
 spec:
   # The server runs the heartbeat scheduler, recovery, and the controller
   # instance lease in-process; it is a single-writer application. Do not raise
@@ -15,13 +15,16 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app.kubernetes.io/name: paperclip
+      {{- include "paperclip.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: paperclip
+        {{- include "paperclip.selectorLabels" . | nindent 8 }}
+      annotations:
+        # Restart the pod when the rendered ConfigMap changes.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
-      serviceAccountName: paperclip
+      serviceAccountName: {{ include "paperclip.fullname" . }}
       automountServiceAccountToken: false
       # The image entrypoint supports running unprivileged (restricted
       # PodSecurity); fsGroup keeps the mounted home volume writable.
@@ -39,67 +42,58 @@ spec:
       terminationGracePeriodSeconds: 180
       containers:
         - name: server
-          image: ghcr.io/paperclipai/paperclip
-          imagePullPolicy: IfNotPresent
+          image: {{ include "paperclip.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: http
               containerPort: 3100
           envFrom:
             - configMapRef:
-                name: paperclip-config
+                name: {{ include "paperclip.fullname" . }}-config
             - secretRef:
-                name: paperclip-secrets
+                name: {{ .Values.existingSecret }}
           volumeMounts:
             - name: home
               mountPath: /paperclip
           resources:
-            requests:
-              cpu: "1"
-              memory: 2Gi
-              ephemeral-storage: 1Gi
-            limits:
-              cpu: "4"
-              memory: 8Gi
-              ephemeral-storage: 10Gi
+            {{- toYaml .Values.resources | nindent 12 }}
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
               drop:
                 - ALL
-          # Startup covers first-boot migrations against the managed database
-          # (a fresh schema applies every migration). /api/health stays 503
-          # until startup recovery is ready and pings the database, so it is
-          # the readiness signal. Liveness checks only that the process still
-          # accepts connections: a database outage must not restart the pod.
-          # private exposure enables the private hostname guard; the kubelet
-          # probe's default Host is the pod IP, which the guard rejects with
-          # 403. Probe with an allowlisted host instead.
+          # /api/health stays 503 until startup recovery is ready and pings the
+          # database, so it is the readiness signal. Liveness checks only that
+          # the process still accepts connections: a database outage must not
+          # restart the pod. Private exposure enables the hostname guard, which
+          # always allows loopback, so the probe Host header works in every
+          # environment without being in the allowlist.
           startupProbe:
             httpGet:
               path: /api/health
               port: http
               httpHeaders:
                 - name: Host
-                  value: paperclip.leverup.xyz
-            periodSeconds: 5
-            timeoutSeconds: 3
-            failureThreshold: 120
+                  value: 127.0.0.1
+            periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.startup.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.startup.failureThreshold }}
           readinessProbe:
             httpGet:
               path: /api/health
               port: http
               httpHeaders:
                 - name: Host
-                  value: paperclip.leverup.xyz
-            periodSeconds: 10
-            timeoutSeconds: 5
-            failureThreshold: 6
+                  value: 127.0.0.1
+            periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
           livenessProbe:
             tcpSocket:
               port: http
-            periodSeconds: 15
-            timeoutSeconds: 3
-            failureThreshold: 4
+            periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
+            timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
+            failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
           lifecycle:
             preStop:
               exec:
@@ -107,4 +101,4 @@ spec:
       volumes:
         - name: home
           persistentVolumeClaim:
-            claimName: paperclip-home
+            claimName: {{ include "paperclip.fullname" . }}-home
