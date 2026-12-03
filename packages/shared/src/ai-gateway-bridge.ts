@@ -14,6 +14,26 @@ export const AI_GATEWAY_BRIDGE_MAX_CHUNK_BYTES = 1024 * 1024;
 export const AI_GATEWAY_BRIDGE_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 export const AI_GATEWAY_BRIDGE_MAX_CONCURRENT_REQUESTS = 16;
 
+/**
+ * Optional bridge capability. A bridge that advertises `execution` accepts
+ * workspace runs over the same outbound WebSocket the server uses for model
+ * HTTP, so the server can schedule harness work on the bridge machine without
+ * an inbound SSH listener.
+ */
+export const AI_GATEWAY_BRIDGE_EXECUTION_CAPABILITY = "execution";
+export const aiGatewayBridgeCapabilitySchema = z.enum([
+  AI_GATEWAY_BRIDGE_EXECUTION_CAPABILITY,
+]);
+export type AiGatewayBridgeCapability = z.infer<
+  typeof aiGatewayBridgeCapabilitySchema
+>;
+
+export const AI_GATEWAY_BRIDGE_MAX_EXECUTION_WORKSPACE_BYTES =
+  512 * 1024 * 1024;
+export const AI_GATEWAY_BRIDGE_MAX_EXECUTION_PROMPT_CHARS = 1_000_000;
+export const AI_GATEWAY_BRIDGE_EXECUTION_LOG_CHUNK_BYTES = 96 * 1024;
+export const AI_GATEWAY_BRIDGE_EXECUTION_MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+
 const BRIDGE_ID_PATTERN =
   "[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const BRIDGE_BASE_PATH = new RegExp(
@@ -81,6 +101,7 @@ export const aiGatewayBridgeHelloFrameSchema = z
     protocol: aiGatewayBridgeProtocolSchema,
     agent: z.string().max(128).optional(),
     models: z.array(z.string().max(256)).max(200).optional(),
+    capabilities: z.array(aiGatewayBridgeCapabilitySchema).max(8).optional(),
   })
   .strict();
 export type AiGatewayBridgeHelloFrame = z.infer<
@@ -122,6 +143,136 @@ export const aiGatewayBridgePongFrameSchema = z
   .object({ type: z.literal("pong") })
   .strict();
 
+const executionChunkDataSchema = z
+  .string()
+  .max(Math.ceil((AI_GATEWAY_BRIDGE_MAX_CHUNK_BYTES * 4) / 3) + 16);
+const executionLogDataSchema = z
+  .string()
+  .max(
+    Math.ceil((AI_GATEWAY_BRIDGE_EXECUTION_LOG_CHUNK_BYTES * 4) / 3) + 16,
+  );
+const executionSha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
+const executionEnvSchema = z
+  .record(z.string().max(256), z.string().max(32768))
+  .refine((value) => Object.keys(value).length <= 256, {
+    message: "Too many environment entries.",
+  });
+
+export const aiGatewayBridgeRunStartFrameSchema = z
+  .object({
+    type: z.literal("run-start"),
+    runId: z.string().uuid(),
+    mode: z.enum(["acp", "shell"]),
+    command: z.string().min(1).max(8192),
+    args: z.array(z.string().max(8192)).max(64).default([]),
+    prompt: z.string().max(AI_GATEWAY_BRIDGE_MAX_EXECUTION_PROMPT_CHARS),
+    env: executionEnvSchema.default({}),
+    workspaceBytes: z
+      .number()
+      .int()
+      .min(0)
+      .max(AI_GATEWAY_BRIDGE_MAX_EXECUTION_WORKSPACE_BYTES),
+    workspaceSha256: executionSha256Schema,
+    timeoutMs: z
+      .number()
+      .int()
+      .min(1000)
+      .max(AI_GATEWAY_BRIDGE_EXECUTION_MAX_TIMEOUT_MS),
+  })
+  .strict();
+export type AiGatewayBridgeRunStartFrame = z.infer<
+  typeof aiGatewayBridgeRunStartFrameSchema
+>;
+
+export const aiGatewayBridgeRunInputChunkFrameSchema = z
+  .object({
+    type: z.literal("run-input-chunk"),
+    runId: z.string().uuid(),
+    seq: z.number().int().min(0).max(10_000_000),
+    data: executionChunkDataSchema,
+  })
+  .strict();
+export type AiGatewayBridgeRunInputChunkFrame = z.infer<
+  typeof aiGatewayBridgeRunInputChunkFrameSchema
+>;
+
+export const aiGatewayBridgeRunCancelFrameSchema = z
+  .object({
+    type: z.literal("run-cancel"),
+    runId: z.string().uuid(),
+    reason: z.string().max(512).optional(),
+  })
+  .strict();
+export type AiGatewayBridgeRunCancelFrame = z.infer<
+  typeof aiGatewayBridgeRunCancelFrameSchema
+>;
+
+export const aiGatewayBridgeRunLogFrameSchema = z
+  .object({
+    type: z.literal("run-log"),
+    runId: z.string().uuid(),
+    seq: z.number().int().min(0).max(10_000_000),
+    stream: z.enum(["stdout", "stderr"]),
+    data: executionLogDataSchema,
+  })
+  .strict();
+export type AiGatewayBridgeRunLogFrame = z.infer<
+  typeof aiGatewayBridgeRunLogFrameSchema
+>;
+
+export const aiGatewayBridgeRunExitFrameSchema = z
+  .object({
+    type: z.literal("run-exit"),
+    runId: z.string().uuid(),
+    exitCode: z.number().int().nullable(),
+    signal: z.string().max(64).nullable(),
+    timedOut: z.boolean(),
+    errorMessage: z.string().max(4096).optional(),
+  })
+  .strict();
+export type AiGatewayBridgeRunExitFrame = z.infer<
+  typeof aiGatewayBridgeRunExitFrameSchema
+>;
+
+export const aiGatewayBridgeRunOutputChunkFrameSchema = z
+  .object({
+    type: z.literal("run-output-chunk"),
+    runId: z.string().uuid(),
+    seq: z.number().int().min(0).max(10_000_000),
+    data: executionChunkDataSchema,
+  })
+  .strict();
+export type AiGatewayBridgeRunOutputChunkFrame = z.infer<
+  typeof aiGatewayBridgeRunOutputChunkFrameSchema
+>;
+
+export const aiGatewayBridgeRunFinishedFrameSchema = z
+  .object({
+    type: z.literal("run-finished"),
+    runId: z.string().uuid(),
+    workspaceBytes: z
+      .number()
+      .int()
+      .min(0)
+      .max(AI_GATEWAY_BRIDGE_MAX_EXECUTION_WORKSPACE_BYTES),
+    workspaceSha256: executionSha256Schema,
+  })
+  .strict();
+export type AiGatewayBridgeRunFinishedFrame = z.infer<
+  typeof aiGatewayBridgeRunFinishedFrameSchema
+>;
+
+export const aiGatewayBridgeRunErrorFrameSchema = z
+  .object({
+    type: z.literal("run-error"),
+    runId: z.string().uuid(),
+    message: z.string().max(4096),
+  })
+  .strict();
+export type AiGatewayBridgeRunErrorFrame = z.infer<
+  typeof aiGatewayBridgeRunErrorFrameSchema
+>;
+
 export const aiGatewayBridgeClientFrameSchema = z.discriminatedUnion("type", [
   aiGatewayBridgeHelloFrameSchema,
   aiGatewayBridgeResponseStartFrameSchema,
@@ -129,6 +280,11 @@ export const aiGatewayBridgeClientFrameSchema = z.discriminatedUnion("type", [
   aiGatewayBridgeResponseEndFrameSchema,
   aiGatewayBridgeResponseErrorFrameSchema,
   aiGatewayBridgePongFrameSchema,
+  aiGatewayBridgeRunLogFrameSchema,
+  aiGatewayBridgeRunExitFrameSchema,
+  aiGatewayBridgeRunOutputChunkFrameSchema,
+  aiGatewayBridgeRunFinishedFrameSchema,
+  aiGatewayBridgeRunErrorFrameSchema,
 ]);
 export type AiGatewayBridgeClientFrame = z.infer<
   typeof aiGatewayBridgeClientFrameSchema
@@ -171,6 +327,9 @@ export const aiGatewayBridgeServerFrameSchema = z.discriminatedUnion("type", [
   aiGatewayBridgeRequestFrameSchema,
   aiGatewayBridgeCancelFrameSchema,
   aiGatewayBridgeServerPingFrameSchema,
+  aiGatewayBridgeRunStartFrameSchema,
+  aiGatewayBridgeRunInputChunkFrameSchema,
+  aiGatewayBridgeRunCancelFrameSchema,
 ]);
 export type AiGatewayBridgeServerFrame = z.infer<
   typeof aiGatewayBridgeServerFrameSchema

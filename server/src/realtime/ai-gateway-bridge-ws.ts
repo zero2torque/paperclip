@@ -17,9 +17,11 @@ import {
   handleAiGatewayBridgeClientFrame,
   registerAiGatewayBridgeSession,
   sendBridgeFrame,
+  setAiGatewayBridgeCapabilities,
   unregisterAiGatewayBridgeSession,
   type AiGatewayBridgeSession,
 } from "../services/ai-gateway-bridge.js";
+import { handleExecutionBridgeClientFrame } from "../services/execution-bridge.js";
 
 const CONNECT_PATH_PREFIX = `${AI_GATEWAY_BRIDGE_CONNECT_PATH}/`;
 const CONNECTION_ID_PATTERN =
@@ -169,6 +171,11 @@ function attachBridge(
         ws.close(1008, "gateway hello does not match this connection");
         return;
       }
+      setAiGatewayBridgeCapabilities(session, frame.data.capabilities ?? []);
+      return;
+    }
+    if (frame.data.type.startsWith("run-")) {
+      handleExecutionBridgeClientFrame(session, frame.data);
       return;
     }
     handleAiGatewayBridgeClientFrame(session, frame.data);

@@ -132,4 +132,141 @@ describe("ai gateway bridge frames", () => {
       }).success,
     ).toBe(false);
   });
+
+  it("parses the execution capability from hello", () => {
+    const hello = aiGatewayBridgeHelloFrameSchema.parse({
+      type: "hello",
+      protocolVersion: 1,
+      bridgeId: BRIDGE_ID,
+      connectionId: CONNECTION_ID,
+      protocol: "messages",
+      capabilities: ["execution"],
+    });
+    expect(hello.capabilities).toEqual(["execution"]);
+    expect(
+      aiGatewayBridgeHelloFrameSchema.safeParse({
+        type: "hello",
+        protocolVersion: 1,
+        bridgeId: BRIDGE_ID,
+        connectionId: CONNECTION_ID,
+        protocol: "messages",
+        capabilities: ["unknown"],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("round-trips workspace execution frames", () => {
+    const runId = "d43f3f7e-6a1b-4f8e-9a2c-1b5d7e9f3a4c";
+    const sha = "b".repeat(64);
+    const start = aiGatewayBridgeServerFrameSchema.parse({
+      type: "run-start",
+      runId,
+      mode: "acp",
+      command: "qoder --acp",
+      args: [],
+      prompt: "do the task",
+      env: { PAPERCLIP_RUN_ID: "run-1" },
+      workspaceBytes: 1024,
+      workspaceSha256: sha,
+      timeoutMs: 60_000,
+    });
+    expect(start.type).toBe("run-start");
+
+    const input = aiGatewayBridgeServerFrameSchema.parse({
+      type: "run-input-chunk",
+      runId,
+      seq: 0,
+      data: Buffer.from("workspace").toString("base64"),
+    });
+    expect(input.type).toBe("run-input-chunk");
+    expect(
+      aiGatewayBridgeServerFrameSchema.parse({
+        type: "run-cancel",
+        runId,
+        reason: "user stopped it",
+      }).type,
+    ).toBe("run-cancel");
+
+    const log = aiGatewayBridgeClientFrameSchema.parse({
+      type: "run-log",
+      runId,
+      seq: 3,
+      stream: "stdout",
+      data: Buffer.from("working\n").toString("base64"),
+    });
+    expect(log.type).toBe("run-log");
+    expect(
+      aiGatewayBridgeClientFrameSchema.parse({
+        type: "run-exit",
+        runId,
+        exitCode: 0,
+        signal: null,
+        timedOut: false,
+      }).type,
+    ).toBe("run-exit");
+    expect(
+      aiGatewayBridgeClientFrameSchema.parse({
+        type: "run-output-chunk",
+        runId,
+        seq: 0,
+        data: Buffer.from("archive").toString("base64"),
+      }).type,
+    ).toBe("run-output-chunk");
+    expect(
+      aiGatewayBridgeClientFrameSchema.parse({
+        type: "run-finished",
+        runId,
+        workspaceBytes: 2048,
+        workspaceSha256: sha,
+      }).type,
+    ).toBe("run-finished");
+    expect(
+      aiGatewayBridgeClientFrameSchema.parse({
+        type: "run-error",
+        runId,
+        message: "agent crashed",
+      }).type,
+    ).toBe("run-error");
+  });
+
+  it("rejects malformed workspace execution frames", () => {
+    expect(
+      aiGatewayBridgeServerFrameSchema.safeParse({
+        type: "run-start",
+        runId: "not-a-uuid",
+        mode: "acp",
+        command: "qoder --acp",
+        args: [],
+        prompt: "p",
+        env: {},
+        workspaceBytes: 1,
+        workspaceSha256: "b".repeat(64),
+        timeoutMs: 60_000,
+      }).success,
+    ).toBe(false);
+    expect(
+      aiGatewayBridgeServerFrameSchema.safeParse({
+        type: "run-start",
+        runId: "d43f3f7e-6a1b-4f8e-9a2c-1b5d7e9f3a4c",
+        mode: "acp",
+        command: "qoder --acp",
+        args: [],
+        prompt: "p",
+        env: {},
+        workspaceBytes: 1,
+        workspaceSha256: "nope",
+        timeoutMs: 60_000,
+      }).success,
+    ).toBe(false);
+    expect(
+      aiGatewayBridgeClientFrameSchema.safeParse({
+        type: "run-exit",
+        runId: "d43f3f7e-6a1b-4f8e-9a2c-1b5d7e9f3a4c",
+        exitCode: 0,
+        signal: null,
+        timedOut: false,
+        extra: true,
+      }).success,
+    ).toBe(false);
+  });
 });

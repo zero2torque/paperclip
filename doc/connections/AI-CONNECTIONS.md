@@ -1017,6 +1017,41 @@ bridge key is stored as the connection credential and is not shown again. Each
 `gateway serve` run registers a new connection; stopping the command takes that
 connection offline but keeps it saved.
 
+#### Workspace runs on the gateway machine (execution bridge)
+
+The same command can also execute agent runs for the built-in
+`execution_bridge` harness:
+
+```sh
+paperclipai gateway serve <connection flags> --enable-execution
+```
+
+The connection then advertises an `execution` capability in its bridge hello.
+When an `execution_bridge` agent runs, the server archives the agent workspace
+(up to 512 MB), streams it to the gateway machine over the same outbound
+WebSocket, runs the configured command there, streams stdout/stderr back as run
+logs, and syncs the changed workspace back into the server's workspace
+directory. No SSH listener or inbound port is required.
+
+Harness configuration:
+
+- `connectionId`: the connection ID printed by `gateway serve`.
+- `executionMode`: `acp` (default) starts the command as an ACP agent; `shell`
+  runs it with `sh -c` and exposes the prompt as `PAPERCLIP_PROMPT` (up to
+  100,000 characters) plus a prompt file path as `PAPERCLIP_PROMPT_FILE`.
+- `agentCommand`: defaults to `qoder --acp`.
+- `timeoutSec`: defaults to 1800 and is capped at 24 hours.
+
+Runs are serialized per bridge connection; a second run waits for the first.
+`--execution-state-dir` (default `~/.paperclip/gateway/execution`) holds
+per-run workspaces, and `--execution-keep-workspaces` keeps them after a run
+for debugging.
+
+Enabling execution lets the Paperclip server, using that connection's bridge
+key, run arbitrary commands on this machine inside the synced workspace. Run
+the command only on machines Paperclip is trusted to drive, and stop it with
+Ctrl+C to revoke the capability.
+
 ## Subscription cost reporting
 
 The Costs page shows metered API spend beside the **current monthly subscription

@@ -5,6 +5,9 @@ import {
   type AiGatewayBridgeClientFrame,
   type AiGatewayBridgeHelloFrame,
   type AiGatewayBridgeRequestFrame,
+  type AiGatewayBridgeRunCancelFrame,
+  type AiGatewayBridgeRunInputChunkFrame,
+  type AiGatewayBridgeRunStartFrame,
   type AiGatewayBridgeServerFrame,
 } from "@paperclipai/shared";
 
@@ -26,6 +29,12 @@ export interface BridgeClientOptions {
   ) => void;
   onCancel: (requestId: string, reason?: string) => void;
   onDisconnect: (disconnect: BridgeDisconnect) => void;
+  onRunStart?: (
+    client: AiGatewayBridgeClient,
+    frame: AiGatewayBridgeRunStartFrame,
+  ) => void;
+  onRunInputChunk?: (frame: AiGatewayBridgeRunInputChunkFrame) => void;
+  onRunCancel?: (frame: AiGatewayBridgeRunCancelFrame) => void;
 }
 
 function bridgeUrl(input: BridgeClientOptions): string {
@@ -156,6 +165,18 @@ export class AiGatewayBridgeClient {
     }
     if (frame.type === "cancel") {
       this.options.onCancel(frame.requestId, frame.reason);
+      return;
+    }
+    if (frame.type === "run-start") {
+      this.options.onRunStart?.(this, frame);
+      return;
+    }
+    if (frame.type === "run-input-chunk") {
+      this.options.onRunInputChunk?.(frame);
+      return;
+    }
+    if (frame.type === "run-cancel") {
+      this.options.onRunCancel?.(frame);
       return;
     }
     if (frame.type === "ping") {

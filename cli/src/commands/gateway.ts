@@ -17,6 +17,9 @@ interface GatewayServeCommandOptions extends BaseClientOptions {
   cwd?: string;
   stateDir?: string;
   port?: string;
+  enableExecution?: boolean;
+  executionStateDir?: string;
+  executionKeepWorkspaces?: boolean;
 }
 
 export function registerGatewayCommands(program: Command): void {
@@ -60,6 +63,18 @@ export function registerGatewayCommands(program: Command): void {
         "--port <port>",
         "Local debug HTTP port (0 picks a free port)",
         "0",
+      )
+      .option(
+        "--enable-execution",
+        "Accept workspace runs from Paperclip and execute them on this machine",
+      )
+      .option(
+        "--execution-state-dir <dir>",
+        "Directory for per-run execution workspaces (default: <state-dir>/execution)",
+      )
+      .option(
+        "--execution-keep-workspaces",
+        "Keep per-run workspaces on disk after the run for debugging",
       )
       .action(async (options: GatewayServeCommandOptions) => {
         try {

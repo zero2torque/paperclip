@@ -3,9 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import pc from "picocolors";
 import {
+  AI_GATEWAY_BRIDGE_EXECUTION_CAPABILITY,
   AI_GATEWAY_BRIDGE_MAX_CHUNK_BYTES,
   AI_GATEWAY_BRIDGE_PROTOCOL_VERSION,
   aiGatewayBridgeBaseUrl,
+  type AiGatewayBridgeHelloFrame,
   type AiGatewayBridgeProtocol,
 } from "@paperclipai/shared";
 import {
@@ -19,6 +21,7 @@ import {
   type GatewayAgent,
 } from "./acp-session.js";
 import { AiGatewayBridgeClient } from "./bridge-client.js";
+import { ExecutionRunner } from "./execution-runner.js";
 import { startLocalGatewayServer, type LocalGatewayServer } from "./local-server.js";
 import {
   handleGatewayRequest,
@@ -38,6 +41,9 @@ export interface GatewayServeOptions extends BaseClientOptions {
   cwd?: string;
   stateDir?: string;
   port?: string;
+  enableExecution?: boolean;
+  executionStateDir?: string;
+  executionKeepWorkspaces?: boolean;
 }
 
 const GATEWAY_AGENTS: readonly GatewayAgent[] = [
@@ -137,6 +143,18 @@ export async function runGatewayServe(options: GatewayServeOptions): Promise<voi
   const name = (
     options.name?.trim() || `Local ${agent} gateway (${os.hostname()})`
   ).slice(0, 160);
+  const executionEnabled = Boolean(options.enableExecution);
+  const executionRunner = executionEnabled
+    ? new ExecutionRunner({
+        stateDir: path.resolve(
+          options.executionStateDir?.trim() ||
+            path.join(stateDir, "execution"),
+        ),
+        keepWorkspaces: Boolean(options.executionKeepWorkspaces),
+        sendFrame: (frame) => bridge?.send(frame) ?? false,
+        onNotice: (message) => logLine(json, pc.dim(message)),
+      })
+    : null;
 
   const bridgeId = randomUUID();
   const bridgeKey = `pcb_${randomBytes(32).toString("base64url")}`;
@@ -308,6 +326,7 @@ export async function runGatewayServe(options: GatewayServeOptions): Promise<voi
     shuttingDown = true;
     for (const controller of pending.values()) controller.abort();
     pending.clear();
+    void executionRunner?.close();
     bridge?.close();
     bridge = null;
     void local
@@ -321,13 +340,16 @@ export async function runGatewayServe(options: GatewayServeOptions): Promise<voi
   process.once("SIGINT", () => shutdown(0));
   process.once("SIGTERM", () => shutdown(0));
 
-  const hello = {
+  const hello: Omit<AiGatewayBridgeHelloFrame, "type"> = {
     protocolVersion: AI_GATEWAY_BRIDGE_PROTOCOL_VERSION,
     bridgeId,
     connectionId,
     protocol,
     agent,
     ...(model ? { models: [model] } : {}),
+    ...(executionRunner
+      ? { capabilities: [AI_GATEWAY_BRIDGE_EXECUTION_CAPABILITY] }
+      : {}),
   };
 
   let attempt = 0;
@@ -348,7 +370,17 @@ export async function runGatewayServe(options: GatewayServeOptions): Promise<voi
       onCancel: (requestId) => {
         pending.get(requestId)?.abort();
       },
+      onRunStart: (_activeClient, frame) => {
+        executionRunner?.handleRunStart(frame);
+      },
+      onRunInputChunk: (frame) => {
+        executionRunner?.handleRunInputChunk(frame);
+      },
+      onRunCancel: (frame) => {
+        executionRunner?.handleRunCancel(frame);
+      },
       onDisconnect: () => {
+        executionRunner?.handleDisconnect();
         for (const controller of pending.values()) controller.abort();
         pending.clear();
       },
@@ -372,6 +404,14 @@ export async function runGatewayServe(options: GatewayServeOptions): Promise<voi
         console.log(`${pc.bold("Agent:")} ${agent} (${agentCommand})`);
         if (model) console.log(`${pc.bold("Model:")} ${model}`);
         console.log(`${pc.bold("Local debug endpoint:")} ${local.url}/v1`);
+        if (executionEnabled) {
+          console.log(
+            `${pc.bold("Execution:")} enabled (${path.resolve(
+              options.executionStateDir?.trim() ||
+                path.join(stateDir, "execution"),
+            )})`,
+          );
+        }
         console.log("");
         console.log(pc.dim("Keep this command running. Press Ctrl+C to stop."));
       } else {
@@ -386,6 +426,7 @@ export async function runGatewayServe(options: GatewayServeOptions): Promise<voi
               agentCommand,
               model: model ?? null,
               localUrl: `${local.url}/v1`,
+              executionEnabled,
             },
             null,
             2,

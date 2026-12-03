@@ -32,6 +32,8 @@ export interface GatewayAcpTurnInput {
   prompt: string;
   onText: (text: string) => void | Promise<void>;
   signal?: AbortSignal;
+  /** Defaults to the gateway request window, which fits one model round trip. */
+  timeoutMs?: number;
 }
 
 export interface GatewayAcpTurnResult {
@@ -190,7 +192,7 @@ export class GatewayAcpSession {
       text: input.prompt,
       mode: "prompt",
       requestId: randomUUID(),
-      timeoutMs: AI_GATEWAY_BRIDGE_REQUEST_TIMEOUT_MS - 5_000,
+      timeoutMs: input.timeoutMs ?? AI_GATEWAY_BRIDGE_REQUEST_TIMEOUT_MS - 5_000,
     });
 
     let text = "";

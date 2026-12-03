@@ -4,6 +4,7 @@ import {
   AI_GATEWAY_BRIDGE_MAX_CHUNK_BYTES,
   AI_GATEWAY_BRIDGE_MAX_CONCURRENT_REQUESTS,
   AI_GATEWAY_BRIDGE_REQUEST_TIMEOUT_MS,
+  type AiGatewayBridgeCapability,
   type AiGatewayBridgeClientFrame,
   type AiGatewayBridgeProtocol,
 } from "@paperclipai/shared";
@@ -11,6 +12,7 @@ import { logger } from "../middleware/logger.js";
 
 export interface AiGatewayBridgeSocket {
   readonly readyState: number;
+  readonly bufferedAmount?: number;
   send(data: string): void;
   close?(code?: number, reason?: string): void;
 }
@@ -31,6 +33,7 @@ export interface AiGatewayBridgeSession {
   readonly protocol: AiGatewayBridgeProtocol;
   readonly agent: string | null;
   readonly models: readonly string[];
+  capabilities: AiGatewayBridgeCapability[];
   readonly socket: AiGatewayBridgeSocket;
   readonly pending: Map<string, PendingBridgeRequest>;
   readonly connectedAt: number;
@@ -39,6 +42,37 @@ export interface AiGatewayBridgeSession {
 
 const sessions = new Map<string, AiGatewayBridgeSession>();
 const SOCKET_OPEN = 1;
+
+type AiGatewayBridgeSessionClosedListener = (
+  session: AiGatewayBridgeSession,
+  reason: string,
+) => void;
+const sessionClosedListeners = new Set<AiGatewayBridgeSessionClosedListener>();
+
+export function onAiGatewayBridgeSessionClosed(
+  listener: AiGatewayBridgeSessionClosedListener,
+): () => void {
+  sessionClosedListeners.add(listener);
+  return () => {
+    sessionClosedListeners.delete(listener);
+  };
+}
+
+function notifySessionClosed(
+  session: AiGatewayBridgeSession,
+  reason: string,
+): void {
+  for (const listener of sessionClosedListeners) {
+    try {
+      listener(session, reason);
+    } catch (err) {
+      logger.warn(
+        { err, bridgeId: session.bridgeId },
+        "ai gateway bridge session close listener failed",
+      );
+    }
+  }
+}
 
 export function hashAiGatewayBridgeKey(key: string): string {
   return createHash("sha256").update(key, "utf8").digest("hex");
@@ -59,9 +93,25 @@ export function getAiGatewayBridgeSession(
   return sessions.get(bridgeId) ?? null;
 }
 
+export function findAiGatewayBridgeSessionByConnectionId(
+  connectionId: string,
+): AiGatewayBridgeSession | null {
+  for (const session of sessions.values()) {
+    if (session.connectionId === connectionId) return session;
+  }
+  return null;
+}
+
 export function isAiGatewayBridgeOnline(bridgeId: string): boolean {
   const session = sessions.get(bridgeId);
   return Boolean(session && session.socket.readyState === SOCKET_OPEN);
+}
+
+export function setAiGatewayBridgeCapabilities(
+  session: AiGatewayBridgeSession,
+  capabilities: readonly AiGatewayBridgeCapability[],
+): void {
+  session.capabilities = [...new Set(capabilities)];
 }
 
 export function registerAiGatewayBridgeSession(input: {
@@ -80,6 +130,7 @@ export function registerAiGatewayBridgeSession(input: {
       previous,
       "The local gateway reconnected with a newer session.",
     );
+    notifySessionClosed(previous, "replaced by a newer gateway session");
     previous.socket.close?.(4000, "replaced by a newer gateway session");
   }
   const session: AiGatewayBridgeSession = {
@@ -90,6 +141,7 @@ export function registerAiGatewayBridgeSession(input: {
     protocol: input.protocol,
     agent: input.agent ?? null,
     models: input.models ?? [],
+    capabilities: [],
     socket: input.socket,
     pending: new Map(),
     connectedAt: Date.now(),
@@ -110,6 +162,7 @@ export function unregisterAiGatewayBridgeSession(
     current,
     "The local gateway disconnected before it finished the request.",
   );
+  notifySessionClosed(current, "The local gateway disconnected.");
 }
 
 export function touchAiGatewayBridgeSession(
@@ -289,7 +342,13 @@ export function handleAiGatewayBridgeClientFrame(
   frame: AiGatewayBridgeClientFrame,
 ): void {
   touchAiGatewayBridgeSession(session);
-  if (frame.type === "hello" || frame.type === "pong") return;
+  if (frame.type === "hello") {
+    setAiGatewayBridgeCapabilities(session, frame.capabilities ?? []);
+    return;
+  }
+  if (frame.type === "pong") return;
+  // Execution frames carry a runId and are routed by the execution bridge service.
+  if (!("requestId" in frame)) return;
   const pending = session.pending.get(frame.requestId);
   if (!pending || pending.finished) return;
 
