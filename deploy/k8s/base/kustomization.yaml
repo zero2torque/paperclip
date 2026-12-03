@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - serviceaccount.yaml
+  - configmap.yaml
+  - pvc.yaml
+  - deployment.yaml
+  - service.yaml
+
+# One replica, one volume: the image digest is pinned. Overrides replace it per
+# environment. ghcr.io/paperclipai/paperclip is the standard multi-arch image
+# built from this commit by .github/workflows/docker.yml.
+images:
+  - name: ghcr.io/paperclipai/paperclip
+    digest: sha256:57553e929ebb3658752372e6910ed6899e4dc7c26f9323418e919f52fe2973d2
