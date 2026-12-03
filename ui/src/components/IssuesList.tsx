@@ -220,7 +220,7 @@ function normalizeBoardColumnPageSize(value: unknown): BoardColumnPageSize {
     : KANBAN_COLUMN_DEFAULT_PAGE_SIZE;
 }
 
-function normalizeIssueViewState(value: unknown): IssueViewState {
+function normalizeIssueViewState(value: unknown, defaultViewMode: IssueViewState["viewMode"]): IssueViewState {
   const parsed = value && typeof value === "object" ? value as Partial<IssueViewState> : {};
   return {
     ...defaultViewState,
@@ -236,7 +236,7 @@ function normalizeIssueViewState(value: unknown): IssueViewState {
     groupBy: ["status", "priority", "assignee", "project", "workspace", "parent", "none"].includes(parsed.groupBy ?? "")
       ? parsed.groupBy as IssueViewState["groupBy"]
       : defaultViewState.groupBy,
-    viewMode: parsed.viewMode === "board" ? "board" : "list",
+    viewMode: parsed.viewMode === "board" || parsed.viewMode === "list" ? parsed.viewMode : defaultViewMode,
     nestingEnabled: parsed.nestingEnabled !== false,
     showDateGroupSeparators: parsed.showDateGroupSeparators !== false,
     collapsedGroups: Array.isArray(parsed.collapsedGroups)
@@ -290,14 +290,18 @@ function getIssueColumnsStorageKey(key: string): string {
 
 function loadIssueCollectionPreferences(
   location: TaskCollectionPreferenceLocation,
+  defaultViewMode: IssueViewState["viewMode"],
 ) {
-  return loadTaskCollectionPreferences<IssueViewState, InboxIssueColumn>({
+  const preferences = loadTaskCollectionPreferences<IssueViewState, InboxIssueColumn>({
     ...location,
-    defaultViewState: defaultViewState,
+    defaultViewState: { ...defaultViewState, viewMode: defaultViewMode },
     defaultColumns: DEFAULT_INBOX_ISSUE_COLUMNS,
-    normalizeViewState: normalizeIssueViewState,
+    normalizeViewState: (value) => normalizeIssueViewState(value, defaultViewMode),
     normalizeColumns: (value) => normalizeInboxIssueColumns(Array.isArray(value) ? value : []),
   });
+  return preferences.source === "default"
+    ? { ...preferences, viewState: { ...preferences.viewState, viewMode: defaultViewMode } }
+    : preferences;
 }
 
 
@@ -498,6 +502,7 @@ interface IssuesListProps {
   baseCreateIssueDefaults?: Record<string, unknown>;
   createIssueLabel?: string;
   defaultSortField?: IssueSortField;
+  defaultViewMode?: IssueViewState["viewMode"];
   showChecklist?: boolean;
   showProgressSummary?: boolean;
   /**
@@ -758,6 +763,7 @@ function StreamlinedIssuesList({
   baseCreateIssueDefaults,
   createIssueLabel,
   defaultSortField,
+  defaultViewMode = defaultViewState.viewMode,
   showChecklist = defaultSortField === "workflow",
   showProgressSummary = false,
   parentIssueIdForCostSummary,
@@ -836,7 +842,7 @@ function StreamlinedIssuesList({
   const initialStatusesKey = initialStatuses ? `set:${initialStatuses.join("|")}` : "";
   const initialPreferencesRef = useRef<ReturnType<typeof loadIssueCollectionPreferences> | null>(null);
   if (initialPreferencesRef.current === null) {
-    initialPreferencesRef.current = loadIssueCollectionPreferences(preferenceLocation);
+    initialPreferencesRef.current = loadIssueCollectionPreferences(preferenceLocation, defaultViewMode);
   }
   const initialPreferences = initialPreferencesRef.current;
 
@@ -889,7 +895,7 @@ function StreamlinedIssuesList({
     const nextContextKey = `${scopedKey}::${initialAssigneesKey}::${initialWorkspacesKey}::${initialStatusesKey}`;
     if (prevViewStateContextKey.current !== nextContextKey) {
       prevViewStateContextKey.current = nextContextKey;
-      const preferences = loadIssueCollectionPreferences(preferenceLocation);
+      const preferences = loadIssueCollectionPreferences(preferenceLocation, defaultViewMode);
       setViewState(getInitialWorkspaceViewState(
         preferences,
         initialAssignees,
@@ -908,6 +914,7 @@ function StreamlinedIssuesList({
     initialStatuses,
     initialStatusesKey,
     defaultSortField,
+    defaultViewMode,
     preferenceLocation.companyId,
     preferenceLocation.collectionKey,
     preferenceLocation.legacyViewStorageKey,

@@ -79,6 +79,24 @@ it.each([
   expect(retry).toHaveBeenCalledTimes(1);
 });
 
+it.each([
+  { streamlined: false, savedList: false },
+  { streamlined: true, savedList: false },
+  { streamlined: false, savedList: true },
+  { streamlined: true, savedList: true },
+])("applies the requested board default only without a saved list (%j)", async ({ streamlined, savedList }) => {
+  settings.streamlined = streamlined;
+  listProps = { defaultViewMode: "board" };
+  if (savedList) {
+    localStorage.setItem("provided-pages:company-1", JSON.stringify({ viewMode: "list" }));
+  }
+
+  await render(tasks);
+
+  expect(Boolean(container.querySelector("[data-board]"))).toBe(!savedList);
+  expect(titles()).toEqual(expect.arrayContaining(tasks.map(task => task.title)));
+});
+
 it.each([false, true])("renders provided board pages without per-status requests with streamlined=%s", async streamlined => {
   settings.streamlined = streamlined;
   localStorage.setItem("provided-pages:company-1", JSON.stringify({ viewMode: "board", groupBy: "none", nestingEnabled: false }));

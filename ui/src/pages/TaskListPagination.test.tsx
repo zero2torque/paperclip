@@ -57,7 +57,7 @@ vi.mock("@/components/IssuesList", () => ({ IssuesList: ({ issues, pagedIssuesPr
       loadMore={() => (onRetryLoadMoreIssues ?? onLoadMoreIssues)?.()} autoLoad={false} />
   </div>;
 } }));
-vi.mock("@/components/KanbanBoard", () => ({ KanbanBoard: () => null }));
+vi.mock("@/components/KanbanBoard", () => ({ KanbanBoard: () => <div data-task-board /> }));
 vi.mock("@/components/TruncatedText", () => ({ TruncatedTextMarqueeProvider: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/components/ui/flyout", () => ({ FlyoutAppearanceProvider: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/components/IssueRow", () => ({ IssueRow: ({ issue }: { issue: Issue }) => <span data-task>{issue.title}</span> }));
@@ -88,6 +88,13 @@ beforeEach(async () => {
   root = createRoot(container);
 });
 afterEach(async () => { await act(async () => root.unmount()); client.clear(); vi.unstubAllGlobals(); });
+
+it("opens Coordinator Tasks in board layout", async () => {
+  api.compact.mockResolvedValue([createIssue({ id: "task-1", companyId: "company-1", title: "First task" })]);
+  await render(<CoordinatorTasks />);
+  await vi.waitFor(() => expect(container.querySelector("[data-task-board]")).not.toBeNull());
+  expect(container.querySelector(".design-task-list-panel")?.hasAttribute("hidden")).toBe(true);
+});
 
 it.each(["all", "active", "backlog", "done", "archived"])("keeps the %s organization view paginated", async view => {
   route.params = new URLSearchParams(`view=${view}`);

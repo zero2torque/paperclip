@@ -206,7 +206,7 @@ function normalizeBoardColumnPageSize(value: unknown): BoardColumnPageSize {
     : KANBAN_COLUMN_DEFAULT_PAGE_SIZE;
 }
 
-function getViewState(key: string): IssueViewState {
+function getViewState(key: string, defaultViewMode: IssueViewState["viewMode"]): IssueViewState {
   try {
     const raw = localStorage.getItem(key);
     if (raw) {
@@ -216,6 +216,7 @@ function getViewState(key: string): IssueViewState {
         ...parsed,
         ...normalizeIssueFilterState(parsed),
         workspaces: [],
+        viewMode: parsed.viewMode === "board" || parsed.viewMode === "list" ? parsed.viewMode : defaultViewMode,
         sortField: ISSUE_SORT_FIELDS.includes(parsed.sortField) ? parsed.sortField : defaultViewState.sortField,
         sortDir: parsed.sortDir === "asc" ? "asc" : "desc",
         boardCardDensity: normalizeBoardCardDensity(parsed.boardCardDensity),
@@ -224,16 +225,17 @@ function getViewState(key: string): IssueViewState {
       };
     }
   } catch { /* ignore */ }
-  return { ...defaultViewState };
+  return { ...defaultViewState, viewMode: defaultViewMode };
 }
 
 function getInitialViewState(
   key: string,
+  defaultViewMode: IssueViewState["viewMode"],
   initialAssignees?: string[],
   defaultSortField?: IssueSortField,
 ): IssueViewState {
   const hasStored = hasStoredViewState(key);
-  const stored = getViewState(key);
+  const stored = getViewState(key, defaultViewMode);
   const base = !hasStored && defaultSortField
     ? { ...stored, sortField: defaultSortField, sortDir: "asc" as const }
     : stored;
@@ -247,11 +249,12 @@ function getInitialViewState(
 
 function getInitialWorkspaceViewState(
   key: string,
+  defaultViewMode: IssueViewState["viewMode"],
   initialAssignees?: string[],
   initialWorkspaces?: string[],
   defaultSortField?: IssueSortField,
 ): IssueViewState {
-  const stored = getInitialViewState(key, initialAssignees, defaultSortField);
+  const stored = getInitialViewState(key, defaultViewMode, initialAssignees, defaultSortField);
   if (!initialWorkspaces) return stored;
   return {
     ...stored,
@@ -476,6 +479,7 @@ interface IssuesListProps {
   baseCreateIssueDefaults?: Record<string, unknown>;
   createIssueLabel?: string;
   defaultSortField?: IssueSortField;
+  defaultViewMode?: IssueViewState["viewMode"];
   showChecklist?: boolean;
   showProgressSummary?: boolean;
   /**
@@ -706,6 +710,7 @@ export function IssuesList({
   baseCreateIssueDefaults,
   createIssueLabel,
   defaultSortField,
+  defaultViewMode = defaultViewState.viewMode,
   showChecklist = defaultSortField === "workflow",
   showProgressSummary = false,
   parentIssueIdForCostSummary,
@@ -774,7 +779,7 @@ export function IssuesList({
   const initialWorkspacesKey = initialWorkspaces?.join("|") ?? "";
 
   const [savedViewState, setViewState] = useState<IssueViewState>(() =>
-    getInitialWorkspaceViewState(scopedKey, initialAssignees, initialWorkspaces, defaultSortField),
+    getInitialWorkspaceViewState(scopedKey, defaultViewMode, initialAssignees, initialWorkspaces, defaultSortField),
   );
   // The Tasks URL owns this filter; other collections keep their saved state.
   const viewState = useMemo(() => ({
@@ -814,9 +819,9 @@ export function IssuesList({
     const nextContextKey = `${scopedKey}::${initialAssigneesKey}::${initialWorkspacesKey}`;
     if (prevViewStateContextKey.current !== nextContextKey) {
       prevViewStateContextKey.current = nextContextKey;
-      setViewState(getInitialWorkspaceViewState(scopedKey, initialAssignees, initialWorkspaces, defaultSortField));
+      setViewState(getInitialWorkspaceViewState(scopedKey, defaultViewMode, initialAssignees, initialWorkspaces, defaultSortField));
     }
-  }, [scopedKey, initialAssignees, initialAssigneesKey, initialWorkspaces, initialWorkspacesKey, defaultSortField]);
+  }, [scopedKey, initialAssignees, initialAssigneesKey, initialWorkspaces, initialWorkspacesKey, defaultSortField, defaultViewMode]);
 
   const prevColumnsScopedKey = useRef(scopedKey);
   useEffect(() => {
