@@ -58,7 +58,7 @@ kubectl -n paperclip create secret generic paperclip-secrets \
 
 - `overlays/prod/ingress.yaml`:`host` 为 `paperclip.leverup.xyz`(nginx IngressClass,与集群现有入口一致,未配 TLS;如需 HTTPS 在此加 `spec.tls` 或用前置代理)。不需要外部入口时把该文件从 `kustomization.yaml` 移除,只用 Service + port-forward。
 - **DNS**:在 Cloudflare 给 `paperclip.leverup.xyz` 加 A 记录指向 ingress 地址 `34.174.18.37`。走 Cloudflare 代理时 SSL 模式用 **Flexible**(ingress 没有 origin 证书);之后接 origin TLS 再切 Full。记录生效前用 `--resolve` 验证:`curl --resolve paperclip.leverup.xyz:80:34.174.18.37 http://paperclip.leverup.xyz/`。
-- `overlays/prod/configmap-patch.yaml`:`PAPERCLIP_ALLOWED_HOSTNAMES` 放行 ingress 域名——private 模式下 Host 不在白名单会被 403。private 模式用 auto base URL(跟随转发头),http/https 入口都能工作;切到 `authenticated/public` 前必须设置 `PAPERCLIP_PUBLIC_URL` 为固定的 https 地址。
+- `overlays/prod/configmap-patch.yaml`:`PAPERCLIP_ALLOWED_HOSTNAMES` 放行 ingress 域名——private 模式下 Host 不在白名单会被 403。`PAPERCLIP_PUBLIC_URL` 固定为 `https://paperclip.leverup.xyz`:**不设置时服务端会把 agent 的 `PAPERCLIP_API_URL` 推导成 `http://<白名单首个域名>:<监听端口>`(即 `http://paperclip.leverup.xyz:3100`,ingress 不暴露,agent 调用报 `Cannot assign requested address`)**;设置后 auth base URL 也固定为该地址。换域名时这两处一起改。
 - `base/kustomization.yaml`:镜像按 digest 固定,当前为 `sha-28c44fa2a...`(`ghcr.io/paperclipai/paperclip`)。升级时替换 digest,不要用 `latest`。
 - `base/pvc.yaml`:默认 `standard-rwo` / 50Gi,可按需调整。
 - `base/deployment.yaml`:默认 requests 1C/2Gi、limits 4C/8Gi;agent 并发高时调大。
@@ -160,3 +160,4 @@ kubectl -n paperclip exec deploy/paperclip -- pnpm paperclipai auth bootstrap-ce
 | 升级卡在 Pod Terminating | 有长 run 在 drain;等满 180s 后 k8s 强杀,该 run 会重试 |
 | 登录回调跳到错误地址 | 设置 `PAPERCLIP_PUBLIC_URL`,检查 Ingress 是否透传 `X-Forwarded-Host/Proto` |
 | `/api/health` 里 `database_backup_missing` warning | 应用内置备份每小时跑一次,首次完成前会报此 warning;外部 PG 也建议在 Cloud SQL 侧保留自动备份 |
+| agent 调用 API 报 `Cannot assign requested address`,地址是 `http://paperclip.leverup.xyz:3100` | 未设 `PAPERCLIP_PUBLIC_URL` 时 agent 的 `PAPERCLIP_API_URL` 由白名单域名 + 监听端口推导;确认 configmap 设置了 `PAPERCLIP_PUBLIC_URL=https://paperclip.leverup.xyz` 并重启 Pod |

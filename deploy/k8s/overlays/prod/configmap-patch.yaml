@@ -6,3 +6,8 @@ data:
   # private exposure enables the private hostname guard; requests whose Host
   # header is not loopback, the bind host, or this allowlist get 403.
   PAPERCLIP_ALLOWED_HOSTNAMES: "paperclip.leverup.xyz"
+  # Without an explicit public URL the server derives the agent-facing
+  # PAPERCLIP_API_URL as http://<first allowed hostname>:<listen port>
+  # (http://paperclip.leverup.xyz:3100), which the ingress does not expose,
+  # so agents fail to reach the API. It also pins the auth base URL.
+  PAPERCLIP_PUBLIC_URL: "https://paperclip.leverup.xyz"
