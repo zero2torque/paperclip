@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { aiGatewayBridgeMetadataSchema } from "./ai-gateway-bridge.js";
 import { aiConnectionCatalogSlug, aiProviderRoutingSchema, aiRoutingHarness, isAiRoutingCompatible, type AiProviderRouting } from "./ai-provider-routing.js";
 
 /** Runtime authentication is a separate transport, never a tool or channel. */
@@ -67,7 +68,7 @@ export const aiConnectionBindingSchema = z.discriminatedUnion("mode", [
     .strict(),
 ]);
 export type AiConnectionBinding = z.infer<typeof aiConnectionBindingSchema>;
-export const aiConnectionMetadataSchema = z.object({ ...requirement, routing: aiProviderRoutingSchema.optional() }).strict();
+export const aiConnectionMetadataSchema = z.object({ ...requirement, routing: aiProviderRoutingSchema.optional(), gatewayBridge: aiGatewayBridgeMetadataSchema.optional() }).strict();
 export type AiConnectionMetadata = z.infer<typeof aiConnectionMetadataSchema>;
 
 /**
@@ -132,7 +133,7 @@ export const AI_CONNECTION_CAPABILITIES: Record<
   },
 };
 export function isAiConnectionCompatible(
-  requirement: AiConnectionMetadata | AiConnectionBinding,
+  requirement: Omit<AiConnectionMetadata, "gatewayBridge"> | AiConnectionBinding,
   adapterType: string,
   model?: unknown,
   runnerProvider?: unknown,
@@ -202,6 +203,8 @@ export interface AiManagedConnectionSummary {
   status: "connected" | "needs_attention" | "expired" | "revoked";
   unavailableReason?: string;
   usageProbeSupported?: boolean;
+  /** Present when this connection is served by a local gateway bridge process. */
+  gatewayBridge?: { id: string };
 }
 /** Safe provider account details for one authorized saved credential. */
 export interface AiConnectionAccountIdentity {

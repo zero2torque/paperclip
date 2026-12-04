@@ -31,7 +31,7 @@ export type AiConnectionSummary = Omit<AiManagedConnectionSummary, "isDefault"> 
 
 /** Before model selection, test harness support without excluding multi-provider accounts. */
 export function isAiConnectionCompatibleForSelection(
-  connection: AiConnectionMetadata | AiConnectionBinding,
+  connection: Omit<AiConnectionMetadata, "gatewayBridge"> | AiConnectionBinding,
   adapterType: string,
   model?: string,
 ) {

@@ -55,6 +55,11 @@ import { agentAvatarRoutes } from "./routes/agent-avatars.js";
 import { decisionModelRoutes } from "./routes/decision-models.js";
 import { agentObservabilityRoutes } from "./routes/agent-observability.js";
 import { aiConnectionRoutes } from "./routes/ai-connections.js";
+import { aiGatewayPairingRoutes, gatewayPairingPublicRoutes } from "./routes/ai-gateway-pairings.js";
+import {
+  aiGatewayBridgeBodyErrorHandler,
+  aiGatewayBridgeProxyRoutes,
+} from "./routes/ai-gateway-bridge.js";
 import { taskWorkspaceRoutes } from "./routes/task-workspaces.js";
 import { projectToolRoutes } from "./routes/project-tools.js";
 import { emailChannelService } from "./services/email-channels.js";
@@ -71,6 +76,8 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Db } from "@paperclipai/db";
 import {
+  AI_GATEWAY_BRIDGE_MAX_BODY_BYTES,
+  AI_GATEWAY_BRIDGE_PATH,
   derivePaperclipViteHmrPort,
   type DeploymentExposure,
   type DeploymentMode,
@@ -569,6 +576,16 @@ export async function createApp(
   const posthogProxy = resolvePostHogProxyMount(process.env);
   if (posthogProxy) app.use(posthogProxy.path, posthogProxy.router);
 
+  // Model traffic for local gateway bridges streams raw in both directions.
+  // Mount before the JSON parser and compression so request bodies and SSE
+  // chunks pass through unchanged.
+  app.use(
+    AI_GATEWAY_BRIDGE_PATH,
+    express.raw({ type: () => true, limit: AI_GATEWAY_BRIDGE_MAX_BODY_BYTES }),
+    aiGatewayBridgeProxyRoutes(),
+  );
+  app.use(AI_GATEWAY_BRIDGE_PATH, aiGatewayBridgeBodyErrorHandler);
+
   app.use(
     COMPANY_IMPORT_API_PATH,
     express.json({
@@ -636,6 +653,9 @@ export async function createApp(
   // Outside clouds fetch these anonymously to verify connection identity tokens.
   setWorkloadIdentityConfiguredPublicOrigin(opts.authPublicBaseUrl);
   app.use(workloadIdentityPublicRoutes(db));
+  // The pairing code is the credential: a fresh CLI redeems it anonymously to
+  // register its gateway bridge without a board login.
+  app.use(gatewayPairingPublicRoutes(db));
   // A person's own agent reports setup progress with the bearer token from its setup prompt.
   app.use(agentSetupProgressAgentRoutes(db));
   // Connection-intent tools carry their own short-lived, run-bound bearer and
@@ -1037,6 +1057,7 @@ export async function createApp(
   api.use(fastResponseRoutes(db));
   api.use(linkPreviewRoutes(db));
   api.use(promptInjectionPreventionRoutes(db));
+  api.use(aiGatewayPairingRoutes(db, { authPublicBaseUrl: opts.authPublicBaseUrl }));
   api.use(aiConnectionRoutes(db, { deploymentMode: opts.deploymentMode, deploymentExposure: opts.deploymentExposure, trustedLocalStdioRuntimeHost, pluginWorkerManager: workerManager }));
   api.use(
     toolAccessRoutes(db, {

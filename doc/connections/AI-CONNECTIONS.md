@@ -975,6 +975,83 @@ requires a complete `response_wake` object.
 Task-card account repair uses the provider reconnect form for routed accounts,
 retaining the saved endpoint, protocol, model aliases, and connection identity.
 
+### Local gateway bridge (one-command setup)
+
+The Custom gateway row also accepts a gateway that runs on the user's own
+machine. Choose **Run a local command**, pick the local agent and API format,
+then generate a one-time pairing code. Paperclip shows the single command to
+run on that machine:
+
+```sh
+paperclipai gateway connect <code>
+```
+
+The code is the credential: `gateway connect` needs no sign-in, company ID, or
+context profile. It is single-use and expires after 15 minutes; the form can
+generate a new one when it does. The command starts the local agent through
+ACP, redeems the code for a personal gateway connection with `baseUrl` on the
+Paperclip origin (`/api/ai-gateway-bridge/<bridge-id>/v1`), and opens an
+outbound WebSocket to the server. The UI completes setup on its own once the
+bridge connects.
+
+Stopping the command takes the bridge offline but keeps the connection saved.
+Its details page shows whether the bridge is online; **Reconnect** there
+generates a fresh one-time code for the same connection. Redeeming it reuses the
+saved connection, bridge URL, and model aliases and rotates only the bridge key
+(`connectionId` on the pairing config), so the earlier command stops working
+while agents keep pointing at the same connection.
+
+Model requests the harness would normally send to a provider go to that URL;
+the server authenticates the harness credential, proxies the request over the
+bridge, and streams the local gateway's response back. No inbound ports or
+public machine URL are required, so it works behind NAT.
+
+- `--api-base <origin>` is only needed when the CLI default
+  (`http://localhost:3100`) is not the Paperclip server.
+- `--agent` and `--agent-command` (required for `custom`, which must speak ACP)
+  override the agent chosen in the form.
+- `--cwd` and `--state-dir` control the local agent's working directory and its
+  ACP session state (default `~/.paperclip/gateway`).
+
+For scripted registration without the UI, `gateway serve` registers the
+connection and starts the bridge in one step:
+
+```sh
+paperclipai gateway serve \
+  --agent claude \
+  --protocol messages \
+  --agent-id <agent-id> \
+  --api-base https://paperclip.example.com \
+  --company-id <company-id>
+```
+
+- `--agent` accepts `claude`, `codex`, `gemini`, `kimi`, or `custom`; a custom
+  agent requires `--agent-command` and must speak ACP.
+- `--protocol messages` maps to the Anthropic provider and `responses`/`chat`
+  map to OpenAI, matching the API-format rule for every custom gateway.
+- `--agent-id` may be repeated or given several IDs; `--all-agents` installs
+  the connection for the whole company and requires a connection manager.
+- `--model` is optional. It is exposed as the connection's model id and sets
+  the agent's model environment when the agent supports one.
+- `--api-base` must point at the Paperclip server (the same origin the UI uses);
+  the command otherwise resolves `--company-id` and credentials from the CLI
+  context profile like other commands.
+- `--cwd` and `--state-dir` control the local agent's working directory and its
+  ACP session state (default `~/.paperclip/gateway`).
+
+Pairing codes are created with AI connection manager authority
+(`POST .../ai-connections/gateway-pairings`, 15-minute TTL, only the SHA-256
+hash is stored) and redeemed anonymously at `POST /api/gateway-pairings/<code>/redeem`,
+which is rate limited per client IP. A reconnect pairing is created by the
+connection's owner and carries its `connectionId`; redemption keeps the
+connection, grant, bridge id, and routing and replaces the stored key hash.
+While the bridge is offline, proxied model calls return `503` with
+`gateway_offline`; an invalid bridge credential returns `401`. The connection
+shows as online only through `GET .../ai-connections/:id/bridge-status`. The
+bridge key is stored as the connection credential and is not shown again. Each
+`gateway serve` run without a saved connection registers a new one; stopping the
+command takes its bridge offline but keeps the connection saved.
+
 ## Subscription cost reporting
 
 The Costs page shows metered API spend beside the **current monthly subscription

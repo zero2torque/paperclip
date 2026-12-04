@@ -13,6 +13,7 @@ import { AiConnectionUsagePanel } from "./AiConnectionUsagePanel";
 import { AiConnectionAccountDetails } from "./AiConnectionAccountDetails";
 import { aiConnectionCatalogSlug, type ToolConnection, type AiConnectionMetadata } from "@paperclipai/shared";
 import { aiMethodLabel } from "./model";
+import { agentStatusDot, agentStatusDotDefault } from "@/lib/status-colors";
 import { queryKeys } from "@/lib/queryKeys";
 import { retryTransientOnly } from "@/lib/query-client";
 import { useAccountSessionQuery } from "@/api/companies-query";
@@ -33,6 +34,38 @@ export function ManagedAiConnectionRow({
       {connection.credentialPolicy === "per_user"
         ? "Personal"
         : "Company shared"}
+    </p>
+  );
+}
+function GatewayBridgeStatus({
+  companyId,
+  connectionId,
+}: {
+  companyId: string;
+  connectionId: string;
+}) {
+  const status = useQuery({
+    queryKey: ["ai-connections", companyId, connectionId, "bridge-status"],
+    queryFn: () => aiConnectionsApi.bridgeStatus(companyId, connectionId),
+    refetchInterval: 5_000,
+    retry: retryTransientOnly(1),
+  });
+  if (status.isPending) return null;
+  const online = status.data?.online === true;
+  return (
+    <p
+      role="status"
+      className="flex items-start gap-2 text-sm text-muted-foreground"
+    >
+      <span
+        className={`mt-1.5 inline-block size-2 shrink-0 rounded-full ${online ? agentStatusDot.active : agentStatusDotDefault}`}
+        aria-hidden
+      />
+      {status.isError
+        ? "Gateway status is unavailable right now."
+        : online
+          ? "Gateway online. The local command is connected."
+          : "Gateway offline. Run the saved command on its machine, or reconnect here to generate a new one."}
     </p>
   );
 }
@@ -123,6 +156,12 @@ export function ManagedAiConnectionDetails({
       {defaults.error && defaults.failedProvider && <AiDefaultError provider={AI_PROVIDERS[defaults.failedProvider].name}
         pending={defaults.pending(defaults.failedProvider)} onRetry={defaults.retry} />}
       <AiConnectionAccountDetails account={account} grant={grant} />
+      {account.gatewayBridge && (
+        <GatewayBridgeStatus
+          companyId={connection.companyId}
+          connectionId={connection.id}
+        />
+      )}
       {account.routing && <details className="rounded-lg border border-border p-4"><summary className="cursor-pointer text-sm font-medium">Provider settings</summary><dl className="mt-4 grid grid-cols-2 gap-3 text-sm"><dt className="text-muted-foreground">Destination</dt><dd className="break-all">{account.routing.baseUrl ?? (account.routing.kind === "bedrock" ? account.routing.region : "OpenRouter")}</dd><dt className="text-muted-foreground">API format</dt><dd>{account.routing.kind === "openrouter" ? "Selected by harness" : account.routing.protocol}</dd><dt className="text-muted-foreground">Authentication</dt><dd>{account.routing.auth}</dd><dt className="text-muted-foreground">Models</dt><dd>{account.routing.models.map(m => m.label ?? m.id).join(", ") || "Enter a model ID on the agent"}</dd></dl></details>}
       <AiConnectionAccountControls
         account={account}

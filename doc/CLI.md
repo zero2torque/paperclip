@@ -1066,6 +1066,42 @@ npx paperclipai skill install-update <skill-id> --company-id <company-id>
 npx paperclipai skill delete <skill-id> --company-id <company-id>
 ```
 
+## Gateway Commands
+
+`gateway connect` connects a local agent to Paperclip with a one-time code from
+the UI's Custom gateway → **Run a local command** form. It needs no login,
+company ID, or context profile; the code is the credential, it is single-use,
+and it expires after 15 minutes.
+
+```sh
+npx paperclipai gateway connect <code> [--api-base <origin>]
+```
+
+The command starts the selected agent through ACP and keeps the outbound bridge
+online until stopped. Add `--api-base <origin>` when the CLI default
+(`http://localhost:3100`) is not the Paperclip server. `--agent` and
+`--agent-command` (required for `custom`) override the paired agent; `--cwd`,
+`--state-dir`, and `--port` control the local agent and its debug endpoint.
+
+The same command reconnects a saved gateway. When the UI's **Reconnect** action
+generates the code for an existing connection, redeeming it keeps that
+connection, its bridge URL, and its model aliases and rotates only the bridge
+key; the previously paired command stops working.
+
+`gateway serve` registers a gateway connection directly for scripted setups
+instead of redeeming a code; it reads `--company-id`, `--api-base`, and
+credentials from the usual CLI context:
+
+```sh
+npx paperclipai gateway serve --agent claude --protocol messages --agent-id <agent-id> --company-id <company-id>
+```
+
+`--protocol` accepts `messages` (Anthropic), `responses`, or `chat` (OpenAI);
+`--model` publishes the connection's model id; `--agent-id` may be repeated and
+`--all-agents` installs the connection for the whole company. See
+[`connections/AI-CONNECTIONS.md`](connections/AI-CONNECTIONS.md) for bridge
+behavior and offline/error semantics.
+
 ## Cost, Finance, And Budget Commands
 
 ```sh

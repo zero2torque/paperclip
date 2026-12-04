@@ -1,4 +1,4 @@
-import type { AiConnectionList, AiConnectionUsage, AiConnectionAccountIdentity, CreateAiConnection, AiConnectionLoginIntent, LocalAiLoginAttempt, LocalAiLoginStatus } from "@paperclipai/shared";
+import type { AiConnectionList, AiConnectionUsage, AiConnectionAccountIdentity, CreateAiConnection, AiConnectionLoginIntent, CreateGatewayPairing, CreateGatewayPairingResponse, GatewayPairingStatus, LocalAiLoginAttempt, LocalAiLoginStatus } from "@paperclipai/shared";
 import { api, type RequestOptions } from "./client";
 export const aiConnectionsApi = {
   accountIdentity: (companyId: string, connectionId: string, grantId: string, options?: RequestOptions) => api.get<AiConnectionAccountIdentity>(`/companies/${companyId}/ai-connections/${connectionId}/identity?grantId=${encodeURIComponent(grantId)}`, { timeoutMs: 20_000, ...options }),
@@ -10,8 +10,11 @@ export const aiConnectionsApi = {
   cancelLocalLogin: (companyId: string, sessionId: string) => api.delete(`/companies/${companyId}/ai-connections/local/attempts/${sessionId}`),
   connectLocal: (companyId: string, input: AiConnectionLoginIntent & { localSessionId?: string }) => api.post<{ connectionId: string; grantId: string }>(`/companies/${companyId}/ai-connections/local`, input),
   activeRuns: (companyId: string, connectionId: string) => api.get<Array<{ id: string; agentId: string; agentName: string; status: string }>>(`/companies/${companyId}/ai-connections/${connectionId}/active-runs`),
+  bridgeStatus: (companyId: string, connectionId: string) => api.get<{ online: boolean }>(`/companies/${companyId}/ai-connections/${connectionId}/bridge-status`, { timeoutMs: 10_000 }),
   list: (companyId: string, agentId?: string, options?: RequestOptions) => api.get<AiConnectionList>(`/companies/${companyId}/ai-connections${agentId ? `?agentId=${encodeURIComponent(agentId)}` : ""}`, { timeoutMs: 15_000, ...options }),
   create: (companyId: string, input: CreateAiConnection) => api.post<{ connectionId: string; grantId: string }>(`/companies/${companyId}/ai-connections`, input),
+  createGatewayPairing: (companyId: string, input: CreateGatewayPairing) => api.post<CreateGatewayPairingResponse>(`/companies/${companyId}/ai-connections/gateway-pairings`, input),
+  gatewayPairingStatus: (companyId: string, pairingId: string) => api.get<GatewayPairingStatus>(`/companies/${companyId}/ai-connections/gateway-pairings/${encodeURIComponent(pairingId)}`, { timeoutMs: 10_000 }),
   setDefault: (companyId: string, grantId: string) => api.put(`/companies/${companyId}/ai-connections/default`, { grantId }),
   loginResult: (companyId: string, sessionId: string) => api.get<{ connectionId: string; grantId: string }>(`/companies/${companyId}/ai-connections/login/${encodeURIComponent(sessionId)}`),
 };
